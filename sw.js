@@ -1,4 +1,4 @@
-const CACHE_NAME = "daylight-shell-v1";
+const CACHE_NAME = "daylight-shell-v2";
 const APP_SHELL = [
   "./index.html",
   "./manifest.webmanifest",
@@ -26,4 +26,13 @@ self.addEventListener("fetch", event => {
     return;
   }
   event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const appUrl = self.registration.scope;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
+    const app = clients.find(client => client.url.startsWith(appUrl));
+    return app ? app.focus() : self.clients.openWindow(appUrl);
+  }));
 });
