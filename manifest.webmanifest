@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Daylight — Daily Dashboard",
+  "short_name": "Daylight",
+  "description": "A calm daily dashboard for your time, reminders, timer, calendar and weather.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#07152b",
+  "theme_color": "#07152b",
+  "icons": [
+    { "src": "./daylight-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./daylight-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./daylight-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
