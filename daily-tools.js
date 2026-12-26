@@ -138,7 +138,7 @@
     const check=data.checkins[day];mood=check?check.mood:null;
     q('#energyRange').value=check?check.energy:3;q('#energyValue').textContent=q('#energyRange').value+' / 5';
     q('#checkinStatus').textContent=check?'Saved':'';
-    moodButtons();q('#dailyNotes').value=data.notes[day]||'';q('#noteStatus').textContent='Autosaved';
+    moodButtons();q('#dailyNotes').value=data.notes[day]||'';q('#noteStatus').textContent='Autosaved';q('#journalLogStatus').textContent='';
   }
   q('#planPrev').onclick=()=>{day=shift(day,-1);render();};
   q('#planNext').onclick=()=>{day=shift(day,1);render();};
@@ -166,22 +166,64 @@
     data.checkins[day]={mood,energy:Number(q('#energyRange').value)};save();q('#checkinStatus').textContent='Saved';
   };
   q('#dailyNotes').oninput=()=>{
-    data.notes[day]=q('#dailyNotes').value; q('#noteStatus').textContent=save()?'Autosaved':'Not saved';
+    data.notes[day]=q('#dailyNotes').value; const saved=save();q('#noteStatus').textContent=saved?'Draft autosaved':'Not saved';q('#journalLogStatus').textContent='';
+  };
+  q('#logJournal').onclick=()=>{
+    const note=q('#dailyNotes').value.trim();
+    if(!note){q('#journalLogStatus').textContent='Write an entry first.';q('#dailyNotes').focus();return;}
+    data.notes[day]=q('#dailyNotes').value;
+    if(save()){q('#journalLogStatus').textContent='Journal logged.';dispatchEvent(new CustomEvent('daylight:activity',{detail:{kind:'journal'}}));}
   };
   window.DaylightPlanner={
     summary(date=today()) {
       if(date==='tomorrow')date=shift(today(),1);
       if(!validDate(date))date=today();
       return {
-        date,tasks:data.tasks.filter(t=>t.date===date).map(t=>({text:t.text,done:t.done,priority:t.priority,time:t.time})),
-        habits:data.habits.map(h=>({text:h.text,done:h.days.includes(date)})),focusMinutes:minutes(date)
+        date,tasks:data.tasks.filter(t=>t.date===date).map(t=>({id:t.id,text:t.text,done:t.done,priority:t.priority,time:t.time})),
+        habits:data.habits.map(h=>({id:h.id,text:h.text,done:h.days.includes(date)})),focusMinutes:minutes(date)
       };
     },
-    addTask(text,date=today()) {
+    addTask(text,date=today(),options={}) {
       if(date==='tomorrow')date=shift(today(),1);
       if(!validDate(date))date=today();
       text=String(text).trim().slice(0,120);if(!text)return false;
-      data.tasks.push({id:id(),text,date,done:false,priority:'normal',time:''});save();render();return true;
+      const priority=['high','normal','low'].includes(options.priority)?options.priority:'normal';
+      const time=/^\d{2}:\d{2}$/.test(options.time||'')?options.time:'';
+      data.tasks.push({id:id(),text,date,done:false,priority,time});save();render();return true;
+    },
+    updateTask(taskId,changes) {
+      const task=data.tasks.find(t=>t.id===taskId);if(!task)return false;
+      if(typeof changes.done==='boolean')task.done=changes.done;
+      if(validDate(changes.date))task.date=changes.date;
+      if(['high','normal','low'].includes(changes.priority))task.priority=changes.priority;
+      if(typeof changes.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(changes.time))task.time=changes.time;
+      save();render();return true;
+    },
+    allTasks(){return data.tasks.map(t=>({...t}));},
+    checkHabit(habitId,date=today()) {
+      const habit=data.habits.find(h=>h.id===habitId);if(!habit)return false;
+      if(date==='tomorrow')date=shift(today(),1);
+      if(!validDate(date))date=today();
+      if(!habit.days.includes(date))habit.days.push(date);
+      save();render();return true;
+    },
+    journal(date=today()) {
+      if(date==='tomorrow')date=shift(today(),1);
+      return data.notes[validDate(date)?date:today()]||'';
+    },
+    searchJournal(query) {
+      const term=String(query).toLowerCase();
+      return Object.entries(data.notes).filter(([,note])=>note.toLowerCase().includes(term))
+        .sort(([a],[b])=>b.localeCompare(a)).slice(0,5).map(([date,note])=>({date,note:note.slice(0,240)}));
+    },
+    appendJournal(text,date=today()) {
+      if(date==='tomorrow')date=shift(today(),1);
+      if(!validDate(date))date=today();
+      text=String(text).trim();if(!text)return false;
+      data.notes[date]=((data.notes[date]?data.notes[date]+'\n\n':'')+text).slice(0,12000);
+      const saved=save();render();
+      if(saved)dispatchEvent(new CustomEvent('daylight:activity',{detail:{kind:'journal'}}));
+      return saved;
     },
     selectDate(date) {
       if(date==='tomorrow')date=shift(today(),1);
@@ -220,4 +262,8 @@
     q('#backupFile').value='';
   };
   render();
+  addEventListener('storage',e=>{
+    if(e.key!==key||!e.newValue)return;
+    try{data=normalize(JSON.parse(e.newValue));render();}catch{}
+  });
 })();

@@ -1,6 +1,6 @@
 # Daylight assistant
 
-The published GitHub Pages dashboard includes a built-in guide for Daylight questions and a link to ChatGPT. It can also read replies aloud where supported. Microphone input is available in browsers that support speech recognition; those browsers may use an online speech service.
+The published GitHub Pages dashboard includes a built-in helper for planning, tasks, reminders, journals, habits, timers, weather and streaks. It can also read replies aloud where supported. Microphone input is available in browsers that support speech recognition and may use an online speech service.
 
 For AI conversations inside Daylight, use the included companion server:
 

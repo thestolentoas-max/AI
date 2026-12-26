@@ -8,11 +8,15 @@ const files = new Map([
   ['enhancements.js','text/javascript; charset=utf-8'],
   ['daily-tools.css','text/css; charset=utf-8'],
   ['daily-tools.js','text/javascript; charset=utf-8'],
+  ['streak.css','text/css; charset=utf-8'],
+  ['streak.js','text/javascript; charset=utf-8'],
+  ['companion.js','text/javascript; charset=utf-8'],
   ['sw.js','text/javascript; charset=utf-8'],
   ['manifest.webmanifest','application/manifest+json'],
   ['daylight-icon.svg','image/svg+xml'],
   ['daylight-icon-192.png','image/png'],
-  ['daylight-icon-512.png','image/png']
+  ['daylight-icon-512.png','image/png'],
+  ['daylight-maskable-512.png','image/png']
 ]);
 const root = new URL('./', import.meta.url);
 const key = process.env.OPENAI_API_KEY;

@@ -1,14 +1,18 @@
-const CACHE_NAME = "daylight-shell-v5";
+const CACHE_NAME = "daylight-shell-v6";
 const APP_SHELL = [
   "./index.html",
-  "./enhancements.css?v=5",
-  "./enhancements.js?v=5",
-  "./daily-tools.css?v=5",
-  "./daily-tools.js?v=5",
-  "./manifest.webmanifest",
-  "./daylight-icon.svg",
-  "./daylight-icon-192.png",
-  "./daylight-icon-512.png"
+  "./enhancements.css?v=6",
+  "./enhancements.js?v=6",
+  "./daily-tools.css?v=6",
+  "./daily-tools.js?v=6",
+  "./streak.css?v=6",
+  "./streak.js?v=6",
+  "./companion.js?v=6",
+  "./manifest.webmanifest?v=6",
+  "./daylight-icon.svg?v=6",
+  "./daylight-icon-192.png?v=6",
+  "./daylight-icon-512.png?v=6",
+  "./daylight-maskable-512.png?v=6"
 ];
 
 self.addEventListener("install", event => {

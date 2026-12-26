@@ -21,7 +21,7 @@
   q('#assistantTab').onclick = () => navigate('assistant');
   addEventListener('hashchange', showView);
   showView();
-  let aiConnected = false, conversation = [], sending = false;
+  let aiConnected = false, conversation = [], remoteConversation = [], sending = false;
   let speakReplies = false;
   if (!('speechSynthesis' in window)) q('#readAloud').hidden = true;
   q('#readAloud').onclick = () => {
@@ -53,7 +53,7 @@
     return el;
   }
   function resetChat() {
-    conversation = [];
+    conversation = [];remoteConversation=[];window.DaylightCompanion?.reset();
     q('#chatMessages').replaceChildren();
     pending=null;
     message('assistant', aiConnected ? 'Hi! I’m your Daylight AI companion. What would you like to talk about?' : 'Hi! I can help organize your day, add tasks, start a timer or explain your weather forecast. What would you like to do?');
@@ -126,17 +126,19 @@
     q('#chatInput').value = '';
     sending = true;
     q('#chatSend').disabled = q('#clearChat').disabled = true;
-    let reply;
-    if (aiConnected) {
+    let reply=window.DaylightCompanion?.reply(text,{openView});
+    if (!reply && aiConnected) {
       try {
-        const res = await fetch('./api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({messages:conversation.slice(-12)})});
+        const requestMessages=[...remoteConversation,{role:'user',content:text}].slice(-12);
+        const res = await fetch('./api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({messages:requestMessages})});
         if (!res.ok) throw new Error('Unavailable');
         reply = (await res.json()).text;
         if (!reply) throw new Error('Empty reply');
+        remoteConversation=[...requestMessages,{role:'assistant',content:reply}].slice(-12);
       } catch {
         const fallback=guideReply(text); reply={text:'The AI connection is unavailable right now. '+fallback.text,actions:fallback.actions};
       }
-    } else reply = guideReply(text);
+    } else if(!reply) reply = guideReply(text);
     const answer=typeof reply==='string'?{text:reply}:reply;
     conversation.push({role:'assistant', content:answer.text});
     const bubble=message('assistant', answer.text);
@@ -161,7 +163,7 @@
       if (!data?.ai) return;
       aiConnected = true;
       q('#assistantStatus').textContent = 'AI connection · online';
-      q('#chatNote').textContent = 'Messages are sent to the connected AI service for replies.';
+      q('#chatNote').textContent = 'Daylight actions run locally. General questions are sent to the connected AI service for replies.';
       if (!conversation.length) resetChat();
     }).catch(() => {});
   }
@@ -480,6 +482,7 @@
     q('#cityButton').disabled=q('#locationButton').disabled=false;
   }
   async function forecast(lat,lon,name,remember) {
+    if(remember)dispatchEvent(new CustomEvent('daylight:activity',{detail:{kind:'location'}}));
     const id=++request;
     q('#cityChoices').hidden=true;
     busy('Loading forecast…');
@@ -530,7 +533,7 @@
     if (!navigator.geolocation) { busy('Location is unavailable in this browser. Search for a city instead.'); return; }
     busy('Waiting for location permission…'); q('#locationButton').disabled=true;
     navigator.geolocation.getCurrentPosition(
-      p=>forecast(p.coords.latitude,p.coords.longitude,'Your current location',false),
+      p=>{dispatchEvent(new CustomEvent('daylight:activity',{detail:{kind:'location'}}));forecast(p.coords.latitude,p.coords.longitude,'Your current location',false);},
       ()=>busy('Location could not be used. Allow location in browser settings or search for a city.'),
       {timeout:12000,maximumAge:300000}
     );
