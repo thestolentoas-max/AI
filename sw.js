@@ -1,6 +1,8 @@
-const CACHE_NAME = "daylight-shell-v2";
+const CACHE_NAME = "daylight-shell-v3";
 const APP_SHELL = [
   "./index.html",
+  "./enhancements.css",
+  "./enhancements.js",
   "./manifest.webmanifest",
   "./daylight-icon.svg",
   "./daylight-icon-192.png",
@@ -17,7 +19,8 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.includes("/api/")) return;
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put("./index.html", response.clone()));
