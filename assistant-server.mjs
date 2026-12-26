@@ -6,6 +6,8 @@ const files = new Map([
   ['index.html','text/html; charset=utf-8'],
   ['enhancements.css','text/css; charset=utf-8'],
   ['enhancements.js','text/javascript; charset=utf-8'],
+  ['daily-tools.css','text/css; charset=utf-8'],
+  ['daily-tools.js','text/javascript; charset=utf-8'],
   ['sw.js','text/javascript; charset=utf-8'],
   ['manifest.webmanifest','application/manifest+json'],
   ['daylight-icon.svg','image/svg+xml'],

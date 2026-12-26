@@ -7,13 +7,16 @@
 
   // Dashboard and companion
   function showView() {
-    const assistant = location.hash === '#assistant';
-    q('#dashboardView').hidden = assistant;
+    const assistant = location.hash === '#assistant', planner = location.hash === '#planner';
+    q('#dashboardView').hidden = assistant || planner;
+    q('#plannerView').hidden = !planner;
     q('#assistantView').hidden = !assistant;
-    q('#dashboardTab').setAttribute('aria-pressed', String(!assistant));
+    q('#dashboardTab').setAttribute('aria-pressed', String(!assistant && !planner));
+    q('#plannerTab').setAttribute('aria-pressed', String(planner));
     q('#assistantTab').setAttribute('aria-pressed', String(assistant));
   }
   q('#dashboardTab').onclick = () => { location.hash = 'dashboard'; showView(); };
+  q('#plannerTab').onclick = () => { location.hash = 'planner'; showView(); };
   q('#assistantTab').onclick = () => { location.hash = 'assistant'; showView(); };
   addEventListener('hashchange', showView);
   showView();
@@ -134,6 +137,7 @@
   function finish(announce) {
     timer.remaining = 0; timer.deadline = 0; timer.phase = 'done'; saveTimer();
     if (announce) {
+      dispatchEvent(new CustomEvent('daylight:timer-complete',{detail:{seconds:timer.duration,mode:timer.mode || 'focus',at:Date.now()}}));
       chime(); if (typeof toast === 'function') toast('Focus timer complete');
       if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistration().then(r => r?.showNotification('Focus timer complete', {body:'Your countdown has finished.',icon:'./daylight-icon-192.png'})).catch(() => {});
@@ -154,9 +158,12 @@
     q('#start').textContent = ({ready:'Start',running:'Pause',paused:'Resume',done:'Start again'})[timer.phase];
     ['#hours','#minutes','#seconds'].forEach(id => q(id).disabled = timer.phase === 'running');
     q('#start').disabled = !timer.duration;
+    q('#cycleLabel').textContent = timer.mode === 'focus' ? 'Focus session' : timer.mode === 'break' ? 'Break session' : 'Custom timer';
+    q('#nextCycle').hidden = timer.phase !== 'done' || !timer.mode;
+    q('#nextCycle').textContent = timer.mode === 'focus' ? 'Start break' : 'Start focus';
   }
   function setDuration(n) {
-    timer.duration = n; timer.remaining = n*1000; timer.deadline = 0; timer.phase = 'ready';
+    timer.duration = n; timer.remaining = n*1000; timer.deadline = 0; timer.phase = 'ready'; timer.mode = null;
     fields(n); saveTimer(); drawTimer();
   }
   if (timer.phase === 'running') {
@@ -181,6 +188,17 @@
     saveTimer(); drawTimer();
   };
   q('#reset').onclick = () => setDuration(timer.duration);
+  function startCycle(mode, cycle = timer.cycle || 'standard') {
+    const deep = cycle === 'deep';
+    setDuration(mode === 'focus' ? (deep ? 3000 : 1500) : (deep ? 600 : 300));
+    timer.mode = mode; timer.cycle = cycle;
+    unlockAudio();
+    timer.deadline = Date.now()+timer.remaining; timer.phase = 'running';
+    saveTimer(); drawTimer();
+  }
+  q('#focusCycle').onclick = () => startCycle('focus','standard');
+  q('#deepCycle').onclick = () => startCycle('focus','deep');
+  q('#nextCycle').onclick = () => startCycle(timer.mode === 'focus' ? 'break' : 'focus');
   q('#addMinute').onclick = () => {
     const remaining = timer.phase === 'running' ? Math.max(0,timer.deadline-Date.now()) : timer.remaining;
     timer.remaining = Math.min(maxSeconds*1000,remaining+60000);

@@ -1,8 +1,10 @@
-const CACHE_NAME = "daylight-shell-v3";
+const CACHE_NAME = "daylight-shell-v4";
 const APP_SHELL = [
   "./index.html",
   "./enhancements.css",
   "./enhancements.js",
+  "./daily-tools.css",
+  "./daily-tools.js",
   "./manifest.webmanifest",
   "./daylight-icon.svg",
   "./daylight-icon-192.png",
