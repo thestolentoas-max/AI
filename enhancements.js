@@ -7,7 +7,7 @@
 
   // Dashboard and companion
   function showView() {
-    const assistant = location.hash === '#assistant', planner = location.hash === '#planner';
+    const assistant = location.hash === '#assistant', planner = location.hash === '#planner' || location.hash.startsWith('#planner/');
     q('#dashboardView').hidden = assistant || planner;
     q('#plannerView').hidden = !planner;
     q('#assistantView').hidden = !assistant;
@@ -15,9 +15,10 @@
     q('#plannerTab').setAttribute('aria-pressed', String(planner));
     q('#assistantTab').setAttribute('aria-pressed', String(assistant));
   }
-  q('#dashboardTab').onclick = () => { location.hash = 'dashboard'; showView(); };
-  q('#plannerTab').onclick = () => { location.hash = 'planner'; showView(); };
-  q('#assistantTab').onclick = () => { location.hash = 'assistant'; showView(); };
+  function navigate(hash){location.hash=hash;showView();window.scrollTo({top:0,behavior:'instant'});}
+  q('#dashboardTab').onclick = () => navigate('dashboard');
+  q('#plannerTab').onclick = () => navigate('planner');
+  q('#assistantTab').onclick = () => navigate('assistant');
   addEventListener('hashchange', showView);
   showView();
   let aiConnected = false, conversation = [], sending = false;
@@ -48,22 +49,75 @@
     el.className = 'chat-message ' + role;
     el.textContent = text;
     q('#chatMessages').append(el);
-    el.scrollIntoView({block:'nearest'});
+    if (!q('#assistantView').hidden) q('#chatMessages').scrollTop=q('#chatMessages').scrollHeight;
+    return el;
   }
   function resetChat() {
     conversation = [];
     q('#chatMessages').replaceChildren();
-    message('assistant', aiConnected ? 'Hi! I’m your Daylight AI companion. What would you like to talk about?' : 'Hi! I’m the Daylight guide. Ask me about the timer, weather, reminders, installation or notifications.');
+    pending=null;
+    message('assistant', aiConnected ? 'Hi! I’m your Daylight AI companion. What would you like to talk about?' : 'Hi! I can help organize your day, add tasks, start a timer or explain your weather forecast. What would you like to do?');
+  }
+  let pending=null;
+  function openView(hash, target) {
+    location.hash=hash;showView();
+    if(target)requestAnimationFrame(()=>q(target)?.scrollIntoView({behavior:'smooth',block:'start'}));
+    else window.scrollTo({top:0,behavior:'smooth'});
   }
   function guideReply(text) {
-    const t = text.toLowerCase();
-    if (/timer|focus|countdown|liquid/.test(t)) return 'Choose a preset or enter hours, minutes and seconds in Focus timer. Start to watch the liquid drain; pause, resume, reset or add a minute as needed. The countdown is saved on this device.';
-    if (/weather|forecast|location|temperature|rain/.test(t)) return 'In Weather outlook, search for a city or choose Use my location and allow the browser prompt. The charts show the next 12 hours and seven days. Use the °C / °F button to switch temperature units.';
-    if (/install|iphone|android|dock|device/.test(t)) return 'Choose Install in the top bar to open the illustrated guide. Pick your device and follow each step. On iPhone or iPad, open the site in Safari and use Share → Add to Home Screen.';
-    if (/notif|alert|schedule/.test(t)) return 'Open Guide and choose notification times for weekdays and weekends. Enable notifications when your browser asks. On this web version, scheduled alerts are checked while Daylight is open.';
-    if (/remind|calendar|week/.test(t)) return 'Add a reminder in the Reminders panel and pick a date. Select a day in This week to prefill the date, or check off a reminder when you finish it.';
-    if (/hello|hey|hi\b|good morning/.test(t)) return 'Hello! How can I help you use Daylight today?';
-    return 'I can help with Daylight’s timer, weather, reminders, installation and notifications. For a general conversation, open ChatGPT using the link below, or connect the included companion server.';
+    const t=text.toLowerCase(), planner=window.DaylightPlanner;
+    const action=(label,run)=>({label,run});
+    const openPlan=action('Open Planner',()=>openView('planner'));
+    const openWeather=action('Open weather',()=>openView('dashboard','.weather'));
+    const date=/\btomorrow\b/.test(t)?'tomorrow':undefined;
+    if(pending && !/^(cancel|never mind|stop)\b/.test(t)) {
+      const taskDate=pending==='tomorrow'?'tomorrow':undefined;pending=null;
+      const task=text.trim().slice(0,120);
+      return {text:'Add “'+task+'” to '+(taskDate||'today')+'’s tasks?',actions:[action('Add task',()=>{planner?.addTask(task,taskDate);planner?.selectDate(taskDate);openView('planner');})]};
+    }
+    if(/^(cancel|never mind|stop)\b/.test(t)){pending=null;return {text:'Okay, I’ve cancelled that.'};}
+    const taskMatch=text.match(/(?:add|create|make)\s+(?:a\s+)?(?:task|to.do)(?:\s+|:\s*)(.*)/i);
+    if(taskMatch || /\bremind me to\b/i.test(text)) {
+      const task=(taskMatch?taskMatch[1]:text.replace(/^.*?\bremind me to\s*/i,''))
+        .replace(/^(?:for\s+)?(?:today|tomorrow)[\s:–-]*/i,'').replace(/\s+(today|tomorrow)[.!]?$/i,'').trim();
+      if(task)return {text:'Add “'+task.slice(0,120)+'” to '+(date||'today')+'’s Planner tasks?',actions:[
+        action('Add task',()=>{planner?.addTask(task,date);planner?.selectDate(date);openView('planner');})
+      ]};
+    }
+    if(/\b(add|create|new)\b.*\b(task|to.do)\b/.test(t)){pending=date||'today';return {text:'What task should I add for '+(date||'today')+'?'};}
+    if(/\b(open|show|go to)\b.*\b(planner|tasks)\b/.test(t))return {text:'Here’s your Planner.',actions:[openPlan]};
+    if(/\b(plan|organize|prioriti[sz]e|summary|summarize)\b.*\b(day|today|tomorrow|tasks)\b|\bwhat (?:do i (?:have|need to do)|tasks|is next|should i do)\b/.test(t)) {
+      const s=planner?.summary(date), tasks=(s?.tasks||[]).filter(x=>!x.done).sort((a,b)=>({high:0,normal:1,low:2})[a.priority]-({high:0,normal:1,low:2})[b.priority]);
+      const list=tasks.slice(0,3).map((x,i)=>(i+1)+'. '+x.text+(x.time?' at '+x.time:'')).join('\n');
+      return {text:tasks.length?'Your next priorities for '+(date||'today')+' are\n'+list+'\nStart with the first one and use a focus timer if helpful.':'You have no open Planner tasks for '+(date||'today')+' yet. Add a few priorities to get started.',actions:[openPlan]};
+    }
+    if(/\b(habit|streak)\b/.test(t)){
+      const habits=planner?.summary(date).habits||[], remaining=habits.filter(h=>!h.done);
+      return {text:habits.length?(remaining.length?'Habits left for '+(date||'today')+'\\n'+remaining.map(h=>'• '+h.text).join('\n'):'All your habits are checked off for '+(date||'today')+'.'):'You can add daily habits in Planner → Habits and check them off to build a streak.',actions:[action('Open Habits',()=>openView('planner/habits'))]};
+    }
+    if(/\b(why|mean|means|meaning|accurate|accuracy|calculated)\b.*\b(rain|precipitation|chance|forecast)\b|\b(rain|precipitation) chance\b.*\b(mean|accurate|work)\b/.test(t)){
+      return {text:'The percentage is the forecast chance of more than 0.1 mm of precipitation in that hour. It can include rain, showers or snow. Open-Meteo uses ensemble forecasts, so local conditions can still differ.',actions:[openWeather]};
+    }
+    if(/\b(weather|forecast|temperature|rain|raining)\b/.test(t)){
+      const w=window.DaylightWeather?.summary();
+      const fresh=w&&w.age<60*60000;
+      return {text:fresh?'In '+w.name+' it’s '+w.temperature+' with '+w.condition.toLowerCase()+'. The next hourly precipitation chance is '+(Number.isFinite(w.chance)?w.chance+'%':'unavailable')+'. This includes rain, showers or snow.':'Choose a city or use your location in Weather to get a current forecast.',actions:[openWeather]};
+    }
+    if(/\b(timer|focus|countdown|pomodoro)\b/.test(t)){
+      if(/\b(how|use|work|pause|reset)\b/.test(t))return {text:'In Dashboard, set hours, minutes and seconds or choose a preset. Start, pause or reset the countdown there. The 25/5 and 50/10 buttons start a focus cycle.',actions:[action('Open focus timer',()=>openView('dashboard','.timer'))]};
+      const m=t.match(/\b(\d+)\s*(minutes?|mins?|hours?|hrs?)\b/), n=m?Number(m[1])*(/^h/.test(m[2])?3600:60):1500;
+      const seconds=Math.max(1,Math.min(43200,n));
+      return {text:'I can start a '+Math.round(seconds/60)+' minute focus timer. You can pause or reset it from Dashboard.',actions:[
+        action('Start timer',()=>{openView('dashboard','.timer');dispatchEvent(new CustomEvent('daylight:start-timer',{detail:{seconds}}));})
+      ]};
+    }
+    if(/install|iphone|android|dock/.test(t))return {text:'Choose Install for an illustrated guide. On iPhone or iPad, open Daylight in Safari, tap Share, then Add to Home Screen.',actions:[action('Open install guide',()=>q('#installButton').click())]};
+    if(/notif|alert/.test(t))return {text:'Open Guide to choose weekday and weekend notification times. Alerts are checked while Daylight is open.',actions:[action('Open guide',()=>q('#guideButton').click())]};
+    if(/journal|notes|mood|energy/.test(t))return {text:'Use Planner → Journal to record a note, mood and energy check-in for the selected day.',actions:[action('Open Journal',()=>openView('planner/journal'))]};
+    if(/remind|calendar|week/.test(t))return {text:'Dashboard has dated reminders. Planner has tasks and a weekly view. Select a day to work on its plan.',actions:[openPlan]};
+    if(/\b(time|date|today)\b/.test(t))return {text:'It’s '+new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date())+' on this device.'};
+    if(/hello|hey|hi\b|good morning/.test(t))return {text:'Hello! I can help plan your day, start a timer, add a task or check your weather.',actions:[openPlan,openWeather]};
+    return {text:'I can help with your Daylight tasks, habits, weather and timers. Try “plan my day” or “start a 10 minute timer”. For general conversation, open ChatGPT below.'};
   }
   async function sendMessage(text) {
     if (!text || sending) return;
@@ -80,13 +134,20 @@
         reply = (await res.json()).text;
         if (!reply) throw new Error('Empty reply');
       } catch {
-        reply = 'The AI connection is unavailable right now. ' + guideReply(text);
+        const fallback=guideReply(text); reply={text:'The AI connection is unavailable right now. '+fallback.text,actions:fallback.actions};
       }
     } else reply = guideReply(text);
-    conversation.push({role:'assistant', content:reply});
-    message('assistant', reply);
+    const answer=typeof reply==='string'?{text:reply}:reply;
+    conversation.push({role:'assistant', content:answer.text});
+    const bubble=message('assistant', answer.text);
+    if(answer.actions?.length){
+      const actions=document.createElement('div');actions.className='chat-actions';
+      answer.actions.forEach(a=>{const b=document.createElement('button');b.type='button';b.textContent=a.label;
+        b.onclick=()=>{a.run();b.disabled=true;};actions.append(b);});
+      bubble.append(actions);
+    }
     if (speakReplies && 'speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(reply)); } catch {}
+      try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(answer.text)); } catch {}
     }
     sending = false;
     q('#chatSend').disabled = q('#clearChat').disabled = false;
@@ -199,6 +260,12 @@
   q('#focusCycle').onclick = () => startCycle('focus','standard');
   q('#deepCycle').onclick = () => startCycle('focus','deep');
   q('#nextCycle').onclick = () => startCycle(timer.mode === 'focus' ? 'break' : 'focus');
+  addEventListener('daylight:start-timer',e=>{
+    const n=Number(e.detail?.seconds);
+    if(!Number.isFinite(n)||n<1||n>maxSeconds)return;
+    setDuration(Math.round(n));timer.mode='focus';timer.cycle='standard';
+    q('#start').click();
+  });
   q('#addMinute').onclick = () => {
     const remaining = timer.phase === 'running' ? Math.max(0,timer.deadline-Date.now()) : timer.remaining;
     timer.remaining = Math.min(maxSeconds*1000,remaining+60000);
@@ -210,6 +277,55 @@
   drawTimer();
   setInterval(drawTimer, 250);
   document.addEventListener('visibilitychange', drawTimer);
+})();
+
+(() => {
+  'use strict';
+  const q=s=>document.querySelector(s), supported='serviceWorker' in navigator&&location.protocol!=='file:';
+  let hadController=supported&&Boolean(navigator.serviceWorker.controller), registration;
+  function ready() {
+    q('#updateMessage').textContent='A new Daylight version is ready. Refresh to see it.';
+    q('#updateBanner').hidden=false;
+    q('#updateApp').hidden=false;
+  }
+  function watch(reg) {
+    registration=reg;
+    if(reg.waiting&&hadController)ready();
+    reg.addEventListener('updatefound',()=>{
+      const worker=reg.installing;
+      if(worker)worker.addEventListener('statechange',()=>{
+        if(worker.state==='installed'&&navigator.serviceWorker.controller)ready();
+      });
+    });
+    return reg;
+  }
+  async function register() {
+    return watch(await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}));
+  }
+  if(supported){
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      if(hadController)ready();
+      hadController=true;
+    });
+    addEventListener('load',()=>register().catch(()=>{}));
+    document.addEventListener('visibilitychange',()=>{
+      if(document.visibilityState==='visible'&&registration)registration.update().catch(()=>{});
+    });
+  }
+  q('#updateApp').onclick=()=>location.reload();
+  q('#checkUpdate').onclick=async()=>{
+    if(!supported){toast('Open the published Daylight site to check for updates.');return;}
+    const button=q('#checkUpdate');button.disabled=true;button.textContent='Checking…';
+    try {
+      const reg=registration||await register();
+      await reg.update();
+      if(reg.waiting||reg.installing||!q('#updateBanner').hidden){
+        if(reg.waiting)reg.waiting.postMessage({type:'ACTIVATE'});
+        toast('Update found. Refresh when it is ready.');
+      } else toast('Daylight is up to date.');
+    } catch {toast('Could not check for updates. Try again when online.');}
+    finally {button.disabled=false;button.textContent='Check for update';}
+  };
 })();
 
 (() => {
@@ -249,6 +365,16 @@
     const h = Number(iso.split('T')[1]?.split(':')[0]);
     return (h%12 || 12) + (h<12 ? 'a' : 'p');
   }
+  function wallNow(zone) {
+    try {
+      const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+      return parts.replace(' ','T');
+    } catch { return ''; }
+  }
+  function periodStart(iso) {
+    const date=new Date(iso+'Z');
+    return Number.isNaN(date.getTime())?iso:new Date(date.getTime()-3600000).toISOString().slice(0,16);
+  }
   function dayLabel(iso, i) {
     if (!i) return 'Today';
     return new Intl.DateTimeFormat(undefined,{weekday:'short'}).format(new Date(iso+'T12:00:00'));
@@ -256,30 +382,35 @@
   function chart(title, times, numbers, rain) {
     const figure = el('figure','weather-figure'), caption = el('figcaption','',title);
     figure.append(caption);
-    const vals = numbers.map(n => Number.isFinite(n) ? n : 0);
-    if (!vals.length) { figure.append(el('p','hint','No hourly data available.')); return figure; }
-    const lo = rain ? 0 : Math.min(...vals)-2, hi = rain ? 100 : Math.max(...vals)+2;
+    const vals = numbers.map(n => Number.isFinite(n) ? n : null), known=vals.filter(n=>n!==null);
+    if (!known.length) { figure.append(el('p','hint','No hourly data available.')); return figure; }
+    const lo = rain ? 0 : Math.min(...known)-2, hi = rain ? 100 : Math.max(...known)+2;
     const w=360, h=115, left=20, right=340, top=13, bottom=83;
     const x = i => left + (right-left)*i/Math.max(1,vals.length-1);
     const y = n => bottom-(n-lo)/(hi-lo || 1)*(bottom-top);
     let shapes = [top,(top+bottom)/2,bottom].map(n => '<line x1="14" y1="'+n+'" x2="346" y2="'+n+'" stroke="#8db9e5" stroke-opacity=".17" stroke-dasharray="3 4"/>').join('');
     if (rain) {
       const bw = Math.min(17, (right-left)/vals.length*.65);
-      shapes += vals.map((n,i) => '<rect x="'+(x(i)-bw/2)+'" y="'+y(n)+'" width="'+bw+'" height="'+Math.max(0,bottom-y(n))+'" rx="3" fill="#58baff" opacity=".85"/>').join('');
+      shapes += vals.map((n,i) => n===null?'':'<rect x="'+(x(i)-bw/2)+'" y="'+y(n)+'" width="'+bw+'" height="'+Math.max(0,bottom-y(n))+'" rx="3" fill="#58baff" opacity=".85"/>').join('');
     } else {
-      const points = vals.map((n,i) => x(i)+','+y(n)).join(' ');
-      shapes += '<polygon points="'+left+','+bottom+' '+points+' '+right+','+bottom+'" fill="#4aafff" opacity=".13"/>';
-      shapes += '<polyline points="'+points+'" fill="none" stroke="#74caff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
-      shapes += vals.map((n,i) => '<circle cx="'+x(i)+'" cy="'+y(n)+'" r="2.5" fill="#bfe9ff"/>').join('');
+      const segments=[];let segment=[];
+      vals.forEach((n,i)=>{if(n===null){if(segment.length)segments.push(segment);segment=[];}else segment.push([x(i),y(n)]);});
+      if(segment.length)segments.push(segment);
+      segments.forEach(s=>{
+        const points=s.map(p=>p.join(',')).join(' ');
+        shapes += '<polygon points="'+s[0][0]+','+bottom+' '+points+' '+s[s.length-1][0]+','+bottom+'" fill="#4aafff" opacity=".13"/>';
+        shapes += '<polyline points="'+points+'" fill="none" stroke="#74caff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
+      });
+      shapes += vals.map((n,i) => n===null?'':'<circle cx="'+x(i)+'" cy="'+y(n)+'" r="2.5" fill="#bfe9ff"/>').join('');
     }
     shapes += times.map((t,i) => i%3 ? '' : '<text x="'+x(i)+'" y="105" text-anchor="middle" fill="#a9bfd7" font-size="10">'+shortHour(t)+'</text>').join('');
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 '+w+' '+h);
     svg.setAttribute('role','img');
-    svg.setAttribute('aria-label',title + ': ' + vals.map(n => rain ? n+'%' : temp(n)).join(', '));
+    svg.setAttribute('aria-label',title + ': ' + vals.map(n => n===null?'Unavailable':rain ? n+'%' : temp(n)).join(', '));
     svg.innerHTML = shapes;
     figure.append(svg);
-    figure.append(el('div','hint',rain ? 'Chance of precipitation · 0–100%' : 'Range: '+temp(Math.min(...vals))+' to '+temp(Math.max(...vals))+' · next 12 hours'));
+    figure.append(el('div','hint',rain ? 'Hourly precipitation probability · 0–100%' : 'Range: '+temp(Math.min(...known))+' to '+temp(Math.max(...known))+' · next 12 hours'));
     return figure;
   }
   function render() {
@@ -308,13 +439,26 @@
     ];
     entries.forEach(([label,val]) => { const m=el('div','weather-metric'); m.append(el('span','',label),el('strong','',val)); metrics.append(m); });
     body.append(metrics);
-    const currentHour = c.time.slice(0,13)+':00';
-    let start = h.time.findIndex(t => t >= currentHour);
-    if (start<0) start=0;
-    const times=h.time.slice(start,start+12), graphs=el('div','weather-graphs');
-    graphs.append(chart('Temperature',times,h.temperature_2m.slice(start,start+12),false),
-      chart('Rain chance',times,h.precipitation_probability.slice(start,start+12),true));
-    body.append(graphs,el('div','forecast-title','Seven-day outlook'));
+    // Open-Meteo timestamps precipitation at the end of each hour.
+    const localTime=wallNow(data.timezone) || c.time;
+    const start=h.time.findIndex(t=>t>localTime);
+    const end=start<0?0:Math.min(start+12,h.time.length);
+    const times=start<0?[]:h.time.slice(start,end).map(periodStart), graphs=el('div','weather-graphs');
+    graphs.append(chart('Temperature',start<0?[]:h.time.slice(start,end),start<0?[]:h.temperature_2m.slice(start,end),false),
+      chart('Precipitation chance',times,start<0?[]:h.precipitation_probability.slice(start,end),true));
+    const detail=el('details','hourly-detail'), summary=el('summary','','Hourly rain details');
+    detail.append(summary,el('p','hint','Chance covers rain, showers or snow above 0.1 mm in each hour. Amounts are model estimates.'));
+    const rows=el('div','hourly-rows');
+    for(let i=start;i>=0&&i<end;i++){
+      const rain=Number.isFinite(h.rain?.[i])||Number.isFinite(h.showers?.[i])?(h.rain?.[i]??0)+(h.showers?.[i]??0):null, snow=h.snowfall?.[i];
+      const row=el('div','hourly-row');
+      row.append(el('span','',timeLabel(periodStart(h.time[i]))),el('strong','',value(h.precipitation_probability[i],'%')),
+        el('span','',Number.isFinite(rain)?rain.toFixed(1)+' mm rain':'—'));
+      if(Number.isFinite(snow)&&snow>0)row.append(el('span','',snow.toFixed(1)+' cm snow'));
+      rows.append(row);
+    }
+    detail.append(rows);
+    body.append(graphs,detail,el('div','forecast-title','Seven-day outlook'));
     const grid=el('div','forecast-grid'), low=Math.min(...d.temperature_2m_min.filter(Number.isFinite)), high=Math.max(...d.temperature_2m_max.filter(Number.isFinite));
     d.time.forEach((date,i) => {
       const card=el('div','forecast-day'), min=d.temperature_2m_min[i], max=d.temperature_2m_max[i];
@@ -325,11 +469,11 @@
         fill.style.width=(max-min)/(high-low)*100+'%';
       }
       bar.append(fill);
-      card.append(el('div','forecast-temps',temp(max)+' / '+temp(min)),bar,el('small','',value(d.precipitation_probability_max[i],'% rain')));
+      card.append(el('div','forecast-temps',temp(max)+' / '+temp(min)),bar,el('small','',value(d.precipitation_probability_max[i],'% peak')));
       grid.append(card);
     });
     body.append(grid);
-    q('#weatherNote').textContent='Forecast: Open-Meteo · Times shown for '+data.timezone+'.';
+    q('#weatherNote').textContent='Open-Meteo · '+data.timezone+' · Updated '+new Date(weather.fetched).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' on this device. Forecasts can change.';
   }
   function busy(text) {
     q('#weatherNote').textContent=text;
@@ -343,16 +487,16 @@
     const params=new URLSearchParams({
       latitude:String(lat),longitude:String(lon),timezone:'auto',forecast_days:'7',
       current:'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,is_day',
-      hourly:'temperature_2m,precipitation_probability',
+      hourly:'temperature_2m,precipitation_probability,rain,showers,snowfall',
       daily:'temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset'
     });
     try {
-      const res=await fetch('https://api.open-meteo.com/v1/forecast?'+params);
+      const res=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{cache:'no-store'});
       if (!res.ok) throw new Error('Forecast unavailable');
       const data=await res.json();
       if (!data.current || !data.hourly || !data.daily) throw new Error('Incomplete forecast');
       if (id!==request) return;
-      weather={data,name}; if (remember) save('daylight-weather-city',{lat,lon,name});
+      weather={data,name,lat,lon,fetched:Date.now()}; if (remember) save('daylight-weather-city',{lat,lon,name});
       render(); q('#cityButton').disabled=q('#locationButton').disabled=false;
     } catch {
       if (id===request) busy('Weather could not be loaded. Check your connection and try again.');
@@ -395,6 +539,19 @@
   q('#weatherUnits').textContent=unit()+' · switch';
   const saved=stored('daylight-weather-city',null);
   if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) forecast(saved.lat,saved.lon,saved.name,false);
+  window.DaylightWeather={summary(){
+    if(!weather)return null;
+    const {data,name}=weather, now=wallNow(data.timezone)||data.current.time;
+    const i=data.hourly.time.findIndex(t=>t>now), chance=i<0?null:data.hourly.precipitation_probability[i];
+    return {name,temperature:temp(data.current.temperature_2m),condition:conditions(data.current.weather_code)[1],chance,
+      age:Date.now()-weather.fetched};
+  }};
+  function refreshWeather(){
+    if(weather&&document.visibilityState==='visible'&&Date.now()-weather.fetched>=15*60000)
+      forecast(weather.lat,weather.lon,weather.name,false);
+  }
+  setInterval(refreshWeather,15*60000);
+  document.addEventListener('visibilitychange',refreshWeather);
 })();
 
 (() => {

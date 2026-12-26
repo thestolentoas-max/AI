@@ -1,10 +1,10 @@
-const CACHE_NAME = "daylight-shell-v4";
+const CACHE_NAME = "daylight-shell-v5";
 const APP_SHELL = [
   "./index.html",
-  "./enhancements.css",
-  "./enhancements.js",
-  "./daily-tools.css",
-  "./daily-tools.js",
+  "./enhancements.css?v=5",
+  "./enhancements.js?v=5",
+  "./daily-tools.css?v=5",
+  "./daily-tools.js?v=5",
   "./manifest.webmanifest",
   "./daylight-icon.svg",
   "./daylight-icon-192.png",
@@ -12,11 +12,15 @@ const APP_SHELL = [
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL.map(path => new Request(path, {cache:"reload"})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("daylight-shell-") && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener("message", event => {
+  if (event.data?.type === "ACTIVATE") self.skipWaiting();
 });
 
 self.addEventListener("fetch", event => {
@@ -30,7 +34,7 @@ self.addEventListener("fetch", event => {
     }).catch(() => caches.match("./index.html")));
     return;
   }
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
+  event.respondWith(caches.open(CACHE_NAME).then(cache => cache.match(request)).then(cached => cached || fetch(request)));
 });
 
 self.addEventListener("notificationclick", event => {

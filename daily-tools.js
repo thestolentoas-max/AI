@@ -32,6 +32,17 @@
   }
   function el(tag,cls,txt) { const n=document.createElement(tag); if(cls)n.className=cls; if(txt!==undefined)n.textContent=txt; return n; }
   let day=today(), mood=null, editing=null;
+  function showPanel() {
+    const section=location.hash.split('/')[1] || 'today';
+    const panel=['today','habits','journal','insights'].includes(section)?section:'today';
+    q('#plannerView').dataset.panel=panel;
+    document.querySelectorAll('[data-plan-panel]').forEach(p=>p.hidden=p.dataset.planPanel!==panel);
+    document.querySelectorAll('[data-plan-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.planTab===panel)));
+    q('#plannerSubtitle').textContent=({today:'Your day at a glance.',habits:'Your daily routines.',journal:'Your notes and check-ins.',insights:'Your progress over time.'})[panel];
+  }
+  document.querySelectorAll('[data-plan-tab]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.planTab==='today'?'planner':'planner/'+b.dataset.planTab;showPanel();});
+  addEventListener('hashchange',showPanel);
+  showPanel();
   const moods=[['😞','Low'],['🙁','Uneasy'],['😐','Okay'],['🙂','Good'],['😄','Great']];
   const taskOrder={high:0,normal:1,low:2};
   function minutes(date) { return Math.round(data.sessions.filter(s=>s.date===date).reduce((sum,s)=>sum+s.seconds,0)/60); }
@@ -156,6 +167,29 @@
   };
   q('#dailyNotes').oninput=()=>{
     data.notes[day]=q('#dailyNotes').value; q('#noteStatus').textContent=save()?'Autosaved':'Not saved';
+  };
+  window.DaylightPlanner={
+    summary(date=today()) {
+      if(date==='tomorrow')date=shift(today(),1);
+      if(!validDate(date))date=today();
+      return {
+        date,tasks:data.tasks.filter(t=>t.date===date).map(t=>({text:t.text,done:t.done,priority:t.priority,time:t.time})),
+        habits:data.habits.map(h=>({text:h.text,done:h.days.includes(date)})),focusMinutes:minutes(date)
+      };
+    },
+    addTask(text,date=today()) {
+      if(date==='tomorrow')date=shift(today(),1);
+      if(!validDate(date))date=today();
+      text=String(text).trim().slice(0,120);if(!text)return false;
+      data.tasks.push({id:id(),text,date,done:false,priority:'normal',time:''});save();render();return true;
+    },
+    selectDate(date) {
+      if(date==='tomorrow')date=shift(today(),1);
+      day=validDate(date)?date:today();render();
+    },
+    open(section='today') {
+      location.hash=section==='today'?'planner':'planner/'+section;
+    }
   };
   const templates={
     morning:'Top priority:\n\nWhat would make today a good day?\n\nWhat do I need to prepare?\n',

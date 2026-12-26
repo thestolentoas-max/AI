@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07152b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -202,13 +202,14 @@ body.night-tone .setup-actions button[type=submit] { color:#280a16; background:l
 @media(max-width:700px) { .shell { padding: 14px 12px 27px; } .hero { min-height: 190px; padding: 22px; } .hero h1 { font-size: 37px; } .hero-time { padding-left: 8px; } .clock { font-size: 28px; } .content { grid-template-columns: 1fr; gap: 11px; } .week,.weather { grid-column: auto; } .card { padding: 16px; } .timer { min-height: 345px; } .week-grid { gap: 4px; } .day { min-height: 71px; padding: 9px 2px; } .day-name { font-size: 9px; } .day-number { font-size: 16px; } .weather-body { grid-template-columns: 1fr; } .weather-side { text-align: left; } .weather-controls { flex-wrap: wrap; } .weather-controls input { flex-basis: 100%; } }
 @media(max-width:700px) { .hero { min-height:225px; } .clock { font-size:clamp(40px,10vw,56px); } .top-right { gap:5px; font-size:9px; flex-wrap:wrap; justify-content:flex-end; max-width:62%; } .top-right #topName { max-width:64px; } .name-edit { padding:6px 8px; } .setup-card { padding:23px; } }
 </style>
-<link rel="stylesheet" href="./enhancements.css">
-<link rel="stylesheet" href="./daily-tools.css">
+<link rel="stylesheet" href="./enhancements.css?v=5">
+<link rel="stylesheet" href="./daily-tools.css?v=5">
 </head>
 <body>
 <main class="shell">
-  <header class="top"><div class="brand"><span class="brand-mark">✳</span><span>DAYLIGHT</span></div><div class="top-right"><span class="live-dot"></span><span id="topName">YOUR LOCAL DAY</span><button class="name-edit" type="button" id="installButton">Install</button><button class="name-edit" type="button" id="guideButton">Guide</button><button class="name-edit" type="button" id="editName">Edit name</button></div></header>
-  <nav class="view-tabs" aria-label="Daylight views"><button type="button" id="dashboardTab" aria-pressed="true">◈ Dashboard</button><button type="button" id="plannerTab" aria-pressed="false">▤ Planner</button><button type="button" id="assistantTab" aria-pressed="false">✦ Assistant</button></nav>
+  <header class="top"><div class="brand"><span class="brand-mark">✳</span><span>DAYLIGHT</span></div><div class="top-right"><span class="live-dot"></span><span id="topName">YOUR LOCAL DAY</span><button class="name-edit" type="button" id="installButton">Install</button><button class="name-edit" type="button" id="guideButton">Guide</button><button class="name-edit" type="button" id="editName">Edit name</button><button class="name-edit" type="button" id="checkUpdate">Check for update</button></div></header>
+  <nav class="view-tabs" aria-label="Daylight views"><button type="button" id="dashboardTab" aria-pressed="true"><span class="tab-icon">◈</span> Dashboard</button><button type="button" id="plannerTab" aria-pressed="false"><span class="tab-icon">▤</span> Planner</button><button type="button" id="assistantTab" aria-pressed="false"><span class="tab-icon">✦</span> Assistant</button></nav>
+  <div class="update-banner" id="updateBanner" hidden><span id="updateMessage" role="status">A newer Daylight version is available.</span><button type="button" class="name-edit" id="updateApp">Refresh app</button></div>
   <div id="dashboardView">
   <section class="hero" aria-label="Today's local time over a nature photo background"><div class="hero-copy"><div class="eyebrow">A little room to reset</div><h1 id="greeting">Good morning.</h1><div class="hero-sub" id="heroDate"></div></div><div class="hero-time"><div id="clock" class="clock">--:--:--</div><div id="zone" class="zone">Local time</div></div></section>
   <div class="content">
@@ -232,44 +233,45 @@ body.night-tone .setup-actions button[type=submit] { color:#280a16; background:l
   <div class="footer">Your reminders stay in this browser on this device.</div>
   </div>
   <section id="plannerView" hidden aria-labelledby="plannerTitle">
-    <div class="planner-hero card"><div class="eyebrow">Your workspace</div><h1 id="plannerTitle">Daily planner</h1><p>Plan your day, build habits and capture your thoughts.</p>
+    <div class="planner-hero card"><h1 id="plannerTitle">Planner</h1><p id="plannerSubtitle">Your day at a glance.</p>
       <div class="planner-date"><button type="button" class="name-edit" id="planPrev" aria-label="Previous day">←</button><input type="date" id="planDate" aria-label="Planner date"><button type="button" class="name-edit" id="planNext" aria-label="Next day">→</button><button type="button" class="name-edit" id="planToday">Today</button></div>
       <div class="planner-week" id="planWeek" aria-label="Week overview"></div>
       <div class="planner-stats" id="planStats"></div>
     </div>
+    <nav class="planner-tabs" aria-label="Planner sections"><button type="button" data-plan-tab="today" aria-pressed="true">Today</button><button type="button" data-plan-tab="habits" aria-pressed="false">Habits</button><button type="button" data-plan-tab="journal" aria-pressed="false">Journal</button><button type="button" data-plan-tab="insights" aria-pressed="false">Insights</button></nav>
     <div class="planner-grid">
-      <section class="card planner-card"><div class="head"><h2>Priority tasks</h2><span class="hint" id="taskCount"></span></div>
-        <form id="taskForm" class="plan-form"><input id="taskText" maxlength="120" placeholder="Add a task…" aria-label="Task" required><select id="taskPriority" aria-label="Priority"><option value="high">High priority</option><option value="normal" selected>Normal priority</option><option value="low">Low priority</option></select><input id="taskTime" type="time" aria-label="Optional task time"><button class="weather-action">Add task</button></form>
+      <section class="card planner-card" data-plan-panel="today"><div class="head"><h2>Tasks</h2><span class="hint" id="taskCount"></span></div>
+        <form id="taskForm" class="plan-form"><input id="taskText" maxlength="120" placeholder="Add a task…" aria-label="Task" required><button class="weather-action">Add task</button><details class="task-options"><summary>Task options</summary><select id="taskPriority" aria-label="Priority"><option value="high">High priority</option><option value="normal" selected>Normal priority</option><option value="low">Low priority</option></select><input id="taskTime" type="time" aria-label="Optional task time"></details></form>
         <ul id="taskList" class="plan-list"></ul>
       </section>
-      <section class="card planner-card"><div class="head"><h2>Habit tracker</h2><span class="hint">Daily check-ins</span></div>
+      <section class="card planner-card" data-plan-panel="habits" hidden><div class="head"><h2>Habit tracker</h2><span class="hint">Daily check-ins</span></div>
         <form id="habitForm" class="plan-form"><input id="habitText" maxlength="80" placeholder="e.g. Read for 20 minutes" aria-label="New habit" required><button class="weather-action">Add habit</button></form><ul id="habitList" class="plan-list"></ul>
       </section>
-      <section class="card planner-card"><div class="head"><h2>Daily check-in</h2><span class="hint">Mood and energy</span></div>
+      <section class="card planner-card" data-plan-panel="journal" hidden><div class="head"><h2>Daily check-in</h2><span class="hint">Mood and energy</span></div>
         <div id="moodChoices" class="mood-choices" aria-label="How are you feeling?"></div>
         <label class="energy-label" for="energyRange">Energy <strong id="energyValue">3 / 5</strong></label><input type="range" min="1" max="5" value="3" id="energyRange">
         <button class="weather-action" type="button" id="saveCheckin">Save check-in</button><span class="hint" id="checkinStatus" role="status"></span>
       </section>
-      <section class="card planner-card"><div class="head"><h2>Daily notes</h2><span class="hint" id="noteStatus">Autosaved</span></div>
+      <section class="card planner-card" data-plan-panel="journal" hidden><div class="head"><h2>Daily notes</h2><span class="hint" id="noteStatus">Autosaved</span></div>
         <div class="note-templates"><button class="name-edit" type="button" data-template="morning">Morning prompts</button><button class="name-edit" type="button" data-template="evening">Evening review</button></div>
         <textarea id="dailyNotes" maxlength="12000" placeholder="Write your thoughts, ideas or a plan for tomorrow…" aria-label="Daily notes"></textarea>
       </section>
-      <section class="card planner-card insights-card"><div class="head"><h2>Focus and progress</h2><span class="hint">Last 7 days</span></div><div id="progressChart" class="progress-chart"></div><p class="hint">Focus minutes from completed timers. Task completion is shown beneath each day.</p></section>
-      <section class="card planner-card"><div class="head"><h2>Weekly wellbeing</h2><span class="hint">Last 7 days</span></div><div id="wellbeingChart" class="wellbeing-chart"></div><p class="hint">Bars show energy from your saved check-ins. Mood appears below each day.</p></section>
-      <section class="card planner-card"><div class="head"><h2>Your data</h2><span class="hint">On this device</span></div><p class="hint">Save a copy of your planner or restore a previous copy.</p><div class="guide-actions"><button class="name-edit" id="exportPlanner" type="button">Download backup</button><button class="name-edit" id="importPlanner" type="button">Restore backup</button><input type="file" id="backupFile" accept="application/json,.json" hidden></div><p class="hint" id="backupStatus" role="status"></p></section>
+      <section class="card planner-card insights-card" data-plan-panel="insights" hidden><div class="head"><h2>Focus and progress</h2><span class="hint">Last 7 days</span></div><div id="progressChart" class="progress-chart"></div><p class="hint">Focus minutes from completed timers. Task completion is shown beneath each day.</p></section>
+      <section class="card planner-card" data-plan-panel="insights" hidden><div class="head"><h2>Weekly wellbeing</h2><span class="hint">Last 7 days</span></div><div id="wellbeingChart" class="wellbeing-chart"></div><p class="hint">Bars show energy from your saved check-ins. Mood appears below each day.</p></section>
+      <section class="card planner-card" data-plan-panel="insights" hidden><div class="head"><h2>Your data</h2><span class="hint">On this device</span></div><p class="hint">Save a copy of your planner or restore a previous copy.</p><div class="guide-actions"><button class="name-edit" id="exportPlanner" type="button">Download backup</button><button class="name-edit" id="importPlanner" type="button">Restore backup</button><input type="file" id="backupFile" accept="application/json,.json" hidden></div><p class="hint" id="backupStatus" role="status"></p></section>
     </div>
   </section>
   <dialog id="taskEditor" class="install-guide"><div class="guide-top"><h2>Edit task</h2><button class="name-edit" type="button" id="closeTaskEditor">✕</button></div>
     <form id="editTaskForm" class="edit-task-form"><label>Task<input id="editTaskText" maxlength="120" required></label><label>Date<input type="date" id="editTaskDate" required></label><label>Time<input type="time" id="editTaskTime"></label><label>Priority<select id="editTaskPriority"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label><button class="weather-action">Save changes</button></form>
   </dialog>
   <section id="assistantView" class="assistant-view card" hidden aria-labelledby="assistantTitle">
-    <div class="assistant-heading"><div class="assistant-mark">✦</div><div><div class="eyebrow">Daylight companion</div><h1 id="assistantTitle">Ask the assistant</h1><p id="assistantStatus" class="hint">Daylight guide · local help</p></div></div>
+    <div class="assistant-heading"><div class="assistant-mark">✦</div><div><div class="eyebrow">Daylight companion</div><h1 id="assistantTitle">Ask the assistant</h1><p id="assistantStatus" class="hint">Daylight helper · on-device tools</p></div></div>
     <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
-    <div class="chat-suggestions" aria-label="Suggested questions"><button type="button">How do I use the timer?</button><button type="button">Help with weather</button><button type="button">How do I install?</button></div>
+    <div class="chat-suggestions" aria-label="Suggested questions"><button type="button">Plan my day</button><button type="button">What’s the weather?</button><button type="button">Start a focus timer</button><button type="button">Add a task</button></div>
     <form id="chatForm" class="chat-form"><label for="chatInput" class="sr-only">Message the assistant</label><input id="chatInput" maxlength="2000" placeholder="Ask for help or say hello…" required><button type="submit" id="chatSend">Send</button></form>
     <div class="chat-voice"><button type="button" class="name-edit" id="readAloud" aria-pressed="false">Read replies aloud: off</button><button type="button" class="name-edit" id="voiceInput" hidden>Use microphone</button><span id="voiceStatus" class="hint" role="status"></span></div>
     <div class="chat-footer"><button type="button" id="clearChat" class="name-edit">Clear chat</button><a href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT ↗</a></div>
-    <p class="chat-note" id="chatNote">The built-in guide answers Daylight questions. Open ChatGPT for a general conversation, or run the included companion server to enable AI replies here.</p>
+    <p class="chat-note" id="chatNote">The built-in helper can use your Planner and loaded forecast for local suggestions. Open ChatGPT for general conversation. AI replies here require the included companion server.</p>
   </section>
 </main>
 <dialog id="installGuide" class="install-guide" aria-labelledby="installTitle">
@@ -345,10 +347,9 @@ let installPromptEvent=null;const installButton=$('#installButton'),alreadyInsta
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPromptEvent=event;installButton.textContent='Install app'});
 window.addEventListener('appinstalled',()=>{installPromptEvent=null;installButton.hidden=true;toast('Daylight is installed')});
 installButton.onclick=async()=>{if(alreadyInstalled){toast('Daylight is already installed');return}if(installPromptEvent){installPromptEvent.prompt();const choice=await installPromptEvent.userChoice;installPromptEvent=null;if(choice.outcome==='accepted')installButton.hidden=true;return}toast(location.protocol==='file:'?'Open Daylight from localhost or HTTPS, then use your browser’s Install or Add to Dock option.':'Use your browser’s Install or Add to Dock option to add Daylight.')};
-if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline app setup could not start')))}
 let toastTimer;function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1900)}
 </script>
-<script src="./enhancements.js"></script>
-<script src="./daily-tools.js"></script>
+<script src="./enhancements.js?v=5"></script>
+<script src="./daily-tools.js?v=5"></script>
 </body>
 </html>
